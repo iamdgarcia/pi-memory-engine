@@ -1,0 +1,41 @@
+[project]
+name = "pi-memory-engine"
+version = "0.1.0"
+description = "File-based long-term memory for 24/7 coding agents: semantic, episodic and procedural stores plus a generated working-memory brief. Stdlib, one file, evidence-or-anecdote."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Daniel Garcia Pena", email = "info@iamdgarcia.com" }]
+keywords = ["agent", "memory", "llm", "harness", "cognitive-architecture"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.scripts]
+memory = "memory:main"
+
+[project.urls]
+Homepage = "https://github.com/iamdgarcia/pi-memory-engine"
+Repository = "https://github.com/iamdgarcia/pi-memory-engine"
+Issues = "https://github.com/iamdgarcia/pi-memory-engine/issues"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+only-include = ["memory.py"]
+sources = ["."]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
