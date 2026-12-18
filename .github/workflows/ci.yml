@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pytest (pinned to the local dev version so CI and local run the same pytest)
+        run: pip install "pytest==9.1.1"
+      - name: Run tests
+        # python -m pytest puts the repo root on sys.path, so `import memory` resolves here
+        run: python -m pytest tests/ -q

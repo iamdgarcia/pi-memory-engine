@@ -1,5 +1,7 @@
 # pi-memory-engine
 
+[![CI](https://github.com/iamdgarcia/pi-memory-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/iamdgarcia/pi-memory-engine/actions/workflows/ci.yml)
+
 **What you get:** long-term memory for 24/7 coding agents, organized the way
 cognitive science splits it — semantic (what I know), episodic (what
 happened), procedural (how I do it) — plus a generated **working-memory
