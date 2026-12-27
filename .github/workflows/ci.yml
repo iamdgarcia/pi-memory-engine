@@ -23,3 +23,6 @@ jobs:
       - name: Run tests
         # python -m pytest puts the repo root on sys.path, so `import memory` resolves here
         run: python -m pytest tests/ -q
+      - name: Run demo smoke
+        # the demo drives the real CLI end to end with internal asserts; exit != 0 turns CI red
+        run: python examples/demo.py
