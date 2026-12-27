@@ -130,6 +130,82 @@ def test_promote_to_semantic_no_double_bullet(tmp_path):
         "body already starting with '- ' must not gain a second bullet"
 
 
+# -- regression suite for O-0017: M-4 (pipe in evidence/tags), M-5 (truncate by words), L-2 (verify by META) --
+
+def test_capture_rejects_pipe_in_evidence_and_tags(tmp_path):
+    from memory import parse_entries
+    s = make_store(tmp_path)
+    rejected = 0
+    for kw in ({"evidence": "log.txt#L1|L2"}, {"tags": "a|b"}):
+        try:
+            s.capture("event", "spawn ok", **kw)
+        except SystemExit:
+            rejected += 1
+    assert rejected == 2, (
+        "capture must reject '|' in --evidence/--tags with SystemExit: "
+        "a pipe breaks the meta line, so the entry is written but never parsed back")
+    epi = tmp_path / "memory" / "episodic"
+    files = list(epi.glob("*.md")) if epi.is_dir() else []
+    written = [e for f in files for e in parse_entries(f.read_text(encoding="utf-8"))]
+    assert not written, f"rejected captures must not leave parseable entries ({len(written)} found)"
+    for f in files:
+        assert "<!--" not in f.read_text(encoding="utf-8"), "no partial meta line may be written"
+
+
+def test_context_truncates_by_words_not_lines(tmp_path):
+    s = make_store(tmp_path)
+    s.init()
+    long_text = " ".join(f"word{i:02d}" for i in range(60))  # ~60 words per entry
+    for i in range(6):
+        s.capture("fact", f"fact {i}: {long_text}", evidence="bench.md")
+    for d in s.distill(days=1):
+        s.promote(d["id"], "semantic")
+    brief = s.context(budget=400)
+    max_words = int(400 / 1.3)  # 307
+    assert len(brief.split()) <= max_words, (
+        f"context brief has {len(brief.split())} words, budget is {max_words}: "
+        "truncation counts lines against a words budget")
+    assert "[... truncated to budget]" in brief
+
+
+def test_context_small_store_untruncated_within_budget(tmp_path):
+    s = make_store(tmp_path)
+    s.init()
+    s.capture("fact", "naming convention is thing-qualifier kebab-case", evidence="AGENTS.md")
+    d = s.distill(days=1)[0]
+    s.promote(d["id"], "semantic")
+    brief = s.context(budget=400)
+    assert len(brief.split()) <= int(400 / 1.3)
+    assert "truncated" not in brief
+    assert "kebab" in brief
+
+
+def test_verify_matches_by_meta_id_not_body_substring(tmp_path):
+    from memory import meta_line
+    s = make_store(tmp_path)
+    s.init()
+    drafts = tmp_path / "memory" / "drafts"
+    drafts.mkdir(parents=True, exist_ok=True)
+    ts = "2026-12-28T00:00:00Z"
+    # first in sorted order: its BODY cites the other draft's id
+    (drafts / "aaa111.md").write_text(
+        "# draft aaa111 (proposes: procedural)\n\n"
+        + meta_line(id="aaa111", ts=ts, kind="lesson", status="draft")
+        + "\n\nthis draft supersedes id: bbb222 (see the other file)\n\n",
+        encoding="utf-8")
+    (drafts / "bbb222.md").write_text(
+        "# draft bbb222 (proposes: procedural)\n\n"
+        + meta_line(id="bbb222", ts=ts, kind="lesson", status="draft")
+        + "\n\nwrap git fetch in a subprocess timeout\n\n",
+        encoding="utf-8")
+    s.verify("bbb222")
+    first = (drafts / "aaa111.md").read_text(encoding="utf-8")
+    second = (drafts / "bbb222.md").read_text(encoding="utf-8")
+    assert "status: verified" in second, "verify must flip the draft whose META id matches"
+    assert "status: draft" in first, (
+        "verify matched by body substring: the draft whose BODY cites the id got verified instead")
+
+
 def test_promote_to_procedural_still_parseable_with_provenance(tmp_path):
     from memory import parse_entries
     s = make_store(tmp_path)

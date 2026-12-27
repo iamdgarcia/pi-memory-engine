@@ -115,6 +115,11 @@ class Store:
     def capture(self, kind: str, text: str, evidence: str = "", tags: str = "") -> dict:
         if kind not in ("fact", "event", "lesson"):
             raise SystemExit("kind must be fact|event|lesson")
+        # a '|' would break the meta line format: the entry gets written but
+        # parse_entries never sees it again. Reject before anything is written
+        # (never sanitize: rewriting the pointer would falsify the evidence).
+        if "|" in evidence or "|" in tags:
+            raise SystemExit("'|' is not allowed in --evidence/--tags: it would break the meta line and the entry would be silently unparsable")
         entry_id = uuid.uuid4().hex[:6]
         day = TODAY()
         path = self.episodic_dir / f"{day}.md"
@@ -221,7 +226,10 @@ class Store:
     def verify(self, entry_id: str) -> str:
         for p in sorted(self.drafts_dir.glob("*.md")):
             text = p.read_text(encoding="utf-8")
-            if f"id: {entry_id}" in text and "status: draft" in text:
+            # match by the META line, not a substring: a draft whose BODY cites
+            # another draft's id must not be verified in its place
+            m = META.search(text)
+            if m and m.group("id") == entry_id and m.group("status") == "draft":
                 p.write_text(text.replace("status: draft", f"status: verified"), encoding="utf-8")
                 return f"verified: {p}"
         raise SystemExit(f"no draft with id {entry_id}")
@@ -280,10 +288,21 @@ class Store:
                 first = e["body"].splitlines()[0] if e["body"] else ""
                 lines.append(f"- ({p.stem}) {first[:120]}")
         brief = "\n".join(lines)
-        words = len(brief.split())
         max_words = int(budget / 1.3)
-        if words > max_words:
-            brief = "\n".join(brief.splitlines()[:max_words]) + "\n[... truncated to budget]"
+        if len(brief.split()) > max_words:
+            # truncate by words keeping whole lines: the old code counted LINES
+            # against a words budget, so long lines over-shot the flag's promise
+            marker = "[... truncated to budget]"
+            room = max_words - len(marker.split())
+            kept, total = [], 0
+            for ln in brief.splitlines():
+                w = len(ln.split())
+                if total + w > room:
+                    break
+                kept.append(ln)
+                total += w
+            kept.append(marker)
+            brief = "\n".join(kept)
         return brief
 
 
