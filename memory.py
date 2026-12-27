@@ -241,7 +241,7 @@ class Store:
     # -- audit / context -----------------------------------------------------
 
     def audit(self) -> dict:
-        findings = {"missing_evidence": [], "stale_drafts": [], "stale_semantic": [], "counts": {}}
+        findings = {"missing_evidence": [], "pending_drafts": [], "stale_drafts": [], "stale_semantic": [], "counts": {}}
         entries = self._iter_entries()
         for store in ("semantic", "episodic", "procedural"):
             findings["counts"][store] = sum(1 for e in entries if e["store"] == store)
@@ -265,6 +265,9 @@ class Store:
             text = p.read_text(encoding="utf-8", errors="replace")
             m = META.search(text)
             if m and m.groupdict().get("status") == "draft":
+                # every draft waiting on the promote/verify gate, any age: the
+                # gate consumes ids, so list the id (filename if no parseable id)
+                findings["pending_drafts"].append(m.group("id") if m.group("id") else str(p.name))
                 try:
                     ts = datetime.fromisoformat(m.groupdict()["ts"].replace("Z", "+00:00"))
                     if datetime.now(timezone.utc) - ts > timedelta(days=7):

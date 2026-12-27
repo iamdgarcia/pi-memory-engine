@@ -278,3 +278,40 @@ def test_distill_draft_keeps_source_pointer_and_promote_returns_real_provenance(
     assert re.search(r"source: \S*episodic\S* \| verified: \d{4}-\d{2}-\d{2}", prov), (
         f"promote provenance must carry the real episodic path, got: {prov!r}")
     assert "unknown" not in prov
+
+
+# -- regression for O-0032: audit must expose the pending state (drafts of any
+#    age waiting on the promote/verify gate), not only drafts already stale --
+
+def test_audit_lists_pending_drafts_by_id_across_the_gate(tmp_path):
+    import re
+    from datetime import datetime, timedelta, timezone
+    s = make_store(tmp_path)
+    s.capture("fact", "the factory quota is 50 github calls a day", evidence="bus/counter.json")
+    s.capture("lesson", "wrap git fetch in a subprocess timeout", evidence="DIARY.md")
+    drafts = s.distill(days=1)
+    assert len(drafts) == 2
+    # (a) fresh drafts are pending with their META ids; none is stale yet
+    findings = s.audit()
+    assert sorted(findings["pending_drafts"]) == sorted(d["id"] for d in drafts), (
+        f"fresh drafts invisible to audit: {findings['pending_drafts']!r}")
+    assert findings["stale_drafts"] == []
+    # (b) backdate one draft's META ts by rewriting the file (the same replace
+    # pattern promote uses): still pending AND now stale
+    old = drafts[0]
+    path = tmp_path / "memory" / "drafts" / f"{old['id']}.md"
+    text = path.read_text(encoding="utf-8")
+    fresh_ts = re.search(r"ts: (\S+)", text).group(1)
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    path.write_text(text.replace(fresh_ts, old_ts), encoding="utf-8")
+    findings = s.audit()
+    assert sorted(findings["pending_drafts"]) == sorted(d["id"] for d in drafts), (
+        f"backdated draft dropped from pending: {findings['pending_drafts']!r}")
+    assert findings["stale_drafts"] == [f"{old['id']}.md"], (
+        f"backdated draft not flagged stale: {findings['stale_drafts']!r}")
+    # (c) promote consumes the draft: it leaves pending, the other one stays
+    s.promote(old["id"], "semantic")
+    findings = s.audit()
+    assert findings["pending_drafts"] == [drafts[1]["id"]], (
+        f"promoted draft still listed as pending: {findings['pending_drafts']!r}")
+    assert findings["stale_drafts"] == []
