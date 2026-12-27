@@ -36,9 +36,10 @@ a human or a PI verifies; promote writes with provenance.
 | working | (stdout) | "what matters right now" | `context` (read-only) |
 
 Every entry carries a metadata line: id, timestamp, kind, evidence pointer,
-tags, status. Evidence is a path or a command that exists. Entries without
-one are allowed but `audit` flags them as anecdotal — the memory equivalent
-of "trust me".
+tags, status. Evidence is a path or a command that exists. `audit` reports
+procedural rules missing an evidence pointer, flags episodic entries without
+evidence as anecdotal, and lists semantic facts unconfirmed for 30 days as
+stale.
 
 ## Quickstart
 

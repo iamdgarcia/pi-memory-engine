@@ -195,8 +195,15 @@ class Store:
         provenance = f"source: {source.group(1) if source else 'unknown'} | verified: {TODAY()}"
         if to == "semantic":
             self.semantic.parent.mkdir(parents=True, exist_ok=True)
+            body_text = body.strip()
+            if not body_text.startswith("- "):
+                body_text = f"- {body_text}"
             with self.semantic.open("a", encoding="utf-8") as f:
-                f.write(f"\n{meta_line(id=meta.get('id'), ts=NOW(), confirmed=TODAY(), status='verified')} {provenance}\n- {body.strip()}\n")
+                f.write(f"\n{meta_line(id=meta.get('id'), ts=NOW(), confirmed=TODAY(), status='verified')}\n")
+                # provenance on its own comment line (no id:), after the body: if it sat
+                # between META and body it would become body.splitlines()[0] and context()
+                # would render the comment instead of the fact
+                f.write(f"{body_text}\n<!-- {provenance} -->\n")
         elif to == "procedural":
             self.rules_dir.mkdir(parents=True, exist_ok=True)
             slug = re.sub(r"[^a-z0-9]+", "-", body.strip().lower()[:40]).strip("-") or draft_id

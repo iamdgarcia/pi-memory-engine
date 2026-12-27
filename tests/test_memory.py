@@ -95,3 +95,52 @@ def test_parse_meta_roundtrip():
     e = parse_entries(f"# t\n{line}\n- body here\n")[0]
     assert e["meta"]["id"] == "abc123" and e["meta"]["kind"] == "lesson"
     assert "body here" in e["body"]
+
+
+# -- regression suite for H-1 (O-0016): promote --to semantic must stay engine-visible --
+
+def test_promote_to_semantic_entry_stays_parseable(tmp_path):
+    from memory import parse_entries
+    s = make_store(tmp_path)
+    fact = "the factory quota is 50 github calls a day"
+    s.capture("fact", fact, evidence="bus/counter.json")
+    draft = s.distill(days=1)[0]
+    s.promote(draft["id"], "semantic")
+    entries = parse_entries(
+        (tmp_path / "memory" / "semantic" / "MEMORY.md").read_text(encoding="utf-8"))
+    hits = s.recall("quota github")
+    findings = s.audit()
+    brief = s.context(budget=400)
+    assert len(entries) >= 1 and entries[0]["meta"].get("status") == "verified", \
+        f"parse_entries(semantic) = {len(entries)}: promoted fact invisible to the parser"
+    assert any(e["store"] == "semantic" and fact in e["body"] for e in hits), \
+        f"recall missed the promoted semantic fact (hits: {[(e['store'], e['meta'].get('id')) for e in hits]})"
+    assert findings["counts"]["semantic"] == 1, \
+        f"audit counts.semantic = {findings['counts']['semantic']} (expected 1)"
+    assert fact in brief, f"context brief misses the promoted fact:\n{brief}"
+
+
+def test_promote_to_semantic_no_double_bullet(tmp_path):
+    s = make_store(tmp_path)
+    s.capture("fact", "always verify author and committer after amend", evidence="AGENTS.md")
+    draft = s.distill(days=1)[0]
+    s.promote(draft["id"], "semantic")
+    semantic = (tmp_path / "memory" / "semantic" / "MEMORY.md").read_text(encoding="utf-8")
+    assert "- - " not in semantic, \
+        "body already starting with '- ' must not gain a second bullet"
+
+
+def test_promote_to_procedural_still_parseable_with_provenance(tmp_path):
+    from memory import parse_entries
+    s = make_store(tmp_path)
+    s.capture("lesson", "wrap git fetch in a subprocess timeout", evidence="DIARY.md")
+    draft = s.distill(days=1)[0]
+    s.promote(draft["id"], "procedural")
+    rules = list((tmp_path / "memory" / "procedural" / "rules").glob("*.md"))
+    assert len(rules) == 1
+    text = rules[0].read_text(encoding="utf-8")
+    entries = parse_entries(text)
+    assert len(entries) == 1 and entries[0]["meta"].get("status") == "verified", \
+        f"parse_entries(rule) = {len(entries)}: procedural lane must stay parseable"
+    assert "source:" in text and "verified:" in text, \
+        "promoted rule must keep its provenance"
