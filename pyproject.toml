@@ -1,6 +1,6 @@
 [project]
 name = "pi-memory-engine"
-version = "0.1.0"
+version = "0.1.1"
 description = "File-based long-term memory for 24/7 coding agents: semantic, episodic and procedural stores plus a generated working-memory brief. Stdlib, one file, evidence-or-anecdote."
 readme = "README.md"
 requires-python = ">=3.10"
