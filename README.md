@@ -26,6 +26,23 @@ notes in another, rules in a third — with one hard rule everywhere: **an
 agent never promotes a rule about itself without a gate.** Distill proposes;
 a human or a PI verifies; promote writes with provenance.
 
+## Example (offline)
+
+```bash
+python examples/demo.py
+```
+
+runs one full cycle against a scratch root in your temp folder: init, three
+lesson captures with evidence and tags, a recall query, distill proposing
+draft rules, the audit rot report, and the final working-memory brief.
+Stdlib only, no network, no install.
+
+What the output teaches: memory is plain markdown you can open and audit (the
+demo prints its scratch path and keeps the files), and the engine never
+promotes on its own. distill proposes three drafts, the audit confirms the
+rule book still holds only the init example, and the demo stops there,
+because promote stays with a human or a PI gate.
+
 ## The four stores
 
 | store | file(s) | answers | written by |
