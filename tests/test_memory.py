@@ -220,3 +220,61 @@ def test_promote_to_procedural_still_parseable_with_provenance(tmp_path):
         f"parse_entries(rule) = {len(entries)}: procedural lane must stay parseable"
     assert "source:" in text and "verified:" in text, \
         "promoted rule must keep its provenance"
+
+
+# -- regression suite for O-0019: promote must not drag the draft's trailing
+#    "source: <path>" line into the promoted body (provenance already carries it) --
+
+
+def test_promote_to_semantic_body_has_no_source_line(tmp_path):
+    import re
+    from memory import parse_entries
+    s = make_store(tmp_path)
+    fact = "the factory quota is 50 github calls a day"
+    s.capture("fact", fact, evidence="bus/counter.json")
+    draft = s.distill(days=1)[0]
+    s.promote(draft["id"], "semantic")
+    semantic = (tmp_path / "memory" / "semantic" / "MEMORY.md").read_text(encoding="utf-8")
+    entries = parse_entries(semantic)
+    assert len(entries) == 1, \
+        f"semantic store must hold exactly the promoted entry, got {len(entries)}"
+    # the provenance comment is part of the parsed body by design; the DRAGGED
+    # line is a bare line starting with "source:" and that must be gone
+    assert not re.search(r"^source: ", entries[0]["body"], re.M), (
+        f"promoted body drags the draft's source: line:\n{entries[0]['body']!r}")
+    assert fact in entries[0]["body"]
+    assert re.search(r"<!-- source: \S*episodic\S* \| verified: \d{4}-\d{2}-\d{2} -->", semantic), (
+        f"provenance comment with episodic path + verified missing:\n{semantic!r}")
+
+
+def test_promote_to_procedural_body_has_no_source_line(tmp_path):
+    import re
+    from memory import parse_entries
+    s = make_store(tmp_path)
+    s.capture("lesson", "always wrap git fetch in a subprocess timeout", evidence="DIARY.md")
+    draft = s.distill(days=1)[0]
+    s.promote(draft["id"], "procedural")
+    rules = list((tmp_path / "memory" / "procedural" / "rules").glob("*.md"))
+    assert len(rules) == 1
+    text = rules[0].read_text(encoding="utf-8")
+    entry = parse_entries(text)[0]
+    assert not re.search(r"^source: ", entry["body"], re.M), (
+        f"promoted rule body drags the draft's source: line:\n{entry['body']!r}")
+    assert "subprocess timeout" in entry["body"]
+    assert re.search(r"\(source: \S* \| verified: \d{4}-\d{2}-\d{2}\)", text), (
+        f"provenance trailer (source: ... | verified: ...) missing:\n{text!r}")
+
+
+def test_distill_draft_keeps_source_pointer_and_promote_returns_real_provenance(tmp_path):
+    import re
+    s = make_store(tmp_path)
+    s.capture("fact", "counter lives in bus/counter.json", evidence="bus/counter.json")
+    draft = s.distill(days=1)[0]
+    draft_text = Path(draft["path"]).read_text(encoding="utf-8")
+    # the draft keeps its trailing source: line: it is the pointer a human follows
+    assert re.search(r"^source: \S*episodic\S*$", draft_text, re.M), (
+        f"distill draft lost its source pointer:\n{draft_text!r}")
+    prov = s.promote(draft["id"], "semantic")
+    assert re.search(r"source: \S*episodic\S* \| verified: \d{4}-\d{2}-\d{2}", prov), (
+        f"promote provenance must carry the real episodic path, got: {prov!r}")
+    assert "unknown" not in prov

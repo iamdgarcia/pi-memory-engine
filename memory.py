@@ -196,6 +196,10 @@ class Store:
         entries = parse_entries(text)
         meta = entries[0]["meta"] if entries else {}
         body = entries[0]["body"] if entries else text
+        # distill appends a trailing "source: <path>" line to every draft body;
+        # the provenance written below already carries that path, so drop only
+        # that final line (the draft file keeps its copy for the human)
+        body = re.sub(r"\n*source:.*$", "", body)
         source = re.search(r"source:\s*(\S+)", text)
         provenance = f"source: {source.group(1) if source else 'unknown'} | verified: {TODAY()}"
         if to == "semantic":
