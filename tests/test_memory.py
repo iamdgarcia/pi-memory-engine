@@ -315,3 +315,62 @@ def test_audit_lists_pending_drafts_by_id_across_the_gate(tmp_path):
     assert findings["pending_drafts"] == [drafts[1]["id"]], (
         f"promoted draft still listed as pending: {findings['pending_drafts']!r}")
     assert findings["stale_drafts"] == []
+
+
+# -- regression for O-0041: distill is idempotent across overlapping windows
+#    (the natural weekly re-run must not re-propose entries the gate already got) --
+
+def test_distill_does_not_repropose_already_distilled_entries(tmp_path):
+    s = make_store(tmp_path)
+    s.capture("fact", "the factory quota is 50 github calls a day", evidence="bus/counter.json")
+    s.capture("lesson", "wrap git fetch in a subprocess timeout", evidence="DIARY.md")
+    first = s.distill(days=7)
+    assert len(first) == 2
+    second = s.distill(days=7)
+    assert second == [], (
+        "second distill re-proposed the same entries under new ids: the gate would get copies")
+    drafts_dir = tmp_path / "memory" / "drafts"
+    assert sorted(p.name for p in drafts_dir.glob("*.md")) == \
+        sorted(f"{d['id']}.md" for d in first), \
+        "second distill must not touch the drafts dir"
+
+
+def test_promoted_draft_still_blocks_reproposal(tmp_path):
+    s = make_store(tmp_path)
+    s.capture("fact", "the factory quota is 50 github calls a day", evidence="bus/counter.json")
+    s.capture("lesson", "wrap git fetch in a subprocess timeout", evidence="DIARY.md")
+    drafts = s.distill(days=7)
+    assert len(drafts) == 2
+    # what already passed the gate does not go back to the gate: the promoted
+    # draft keeps its srcid in the drafts dir and keeps blocking its entry
+    fact_draft = next(d for d in drafts if d["target"] == "semantic")
+    s.promote(fact_draft["id"], "semantic")
+    assert s.distill(days=7) == []
+    kept = (tmp_path / "memory" / "drafts" / f"{fact_draft['id']}.md").read_text(encoding="utf-8")
+    assert "status: promoted-semantic" in kept and "srcid:" in kept
+
+
+def test_distill_backward_compatible_with_old_drafts_and_idless_entries(tmp_path):
+    from memory import meta_line, parse_entries
+    # (a) a META in the old format (no srcid) parses the same, with srcid None
+    old_line = meta_line(id="old001", ts="2026-12-20T00:00:00Z", kind="fact",
+                         evidence="a.md", status="draft")
+    e = parse_entries(f"# t\n{old_line}\n- body\n")[0]
+    assert e["meta"]["srcid"] is None and e["meta"]["id"] == "old001" and e["meta"]["kind"] == "fact"
+    # ... and an old-format draft in the drafts dir does not block re-proposal:
+    # pre-fix drafts (no srcid) leave their entries re-distillable once
+    s = make_store(tmp_path)
+    s.capture("fact", "the counter lives in bus/counter.json", evidence="bus/counter.json")
+    drafts_dir = tmp_path / "memory" / "drafts"
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+    (drafts_dir / "old001.md").write_text(
+        f"# draft old001 (proposes: semantic)\n\n{old_line}\n\n- body\n", encoding="utf-8")
+    assert len(s.distill(days=7)) == 1, \
+        "an old-format draft without srcid must not block its entry"
+    # (b) the skip is an exact srcid match, never a blanket rule: an entry whose
+    # id matches no draft srcid is never skipped even with srcid-bearing drafts
+    # present (a parseable META always carries an id, so the no-id-at-all branch
+    # of the guard is defensive only)
+    s.capture("fact", "the relay restart lives in tools/github_relay.py", evidence="tools/")
+    assert len(s.distill(days=7)) == 1, \
+        "an entry whose id matches no draft srcid must not be skipped even with drafts present"

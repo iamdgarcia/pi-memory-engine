@@ -54,6 +54,7 @@ META = re.compile(
     r"(?:\s*\|\s*tags:\s*(?P<tags>[^|]*?))?"
     r"(?:\s*\|\s*status:\s*(?P<status>\S+))?"
     r"(?:\s*\|\s*confirmed:\s*(?P<confirmed>\S+))?"
+    r"(?:\s*\|\s*srcid:\s*(?P<srcid>\S+))?"
     r"\s*-->$",
     re.M,
 )
@@ -64,7 +65,7 @@ TODAY = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d")  # noqa: E731
 
 def meta_line(**kw) -> str:
     parts = []
-    order = ["id", "ts", "kind", "evidence", "tags", "status", "confirmed"]
+    order = ["id", "ts", "kind", "evidence", "tags", "status", "confirmed", "srcid"]
     for k in order:
         if kw.get(k):
             parts.append(f"{k}: {kw[k]}")
@@ -162,6 +163,12 @@ class Store:
     def distill(self, days: int = 7) -> list[dict]:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         self.drafts_dir.mkdir(parents=True, exist_ok=True)
+        # idempotency: weekly windows overlap, so what already went to the gate is not re-proposed (deleting the draft re-opens the entry)
+        seen = set()
+        for p in self.drafts_dir.glob("*.md"):
+            m = META.search(p.read_text(encoding="utf-8", errors="replace"))
+            if m and m.group("srcid"):
+                seen.add(m.group("srcid"))
         drafts = []
         by_kind: dict[str, list[dict]] = {"fact": [], "lesson": [], "event": []}
         for e in self._iter_entries():
@@ -175,13 +182,16 @@ class Store:
                 by_kind.setdefault(e["meta"].get("kind") or "event", []).append(e)
         for kind, target in (("fact", "semantic"), ("lesson", "procedural")):
             for e in by_kind[kind]:
+                eid = e["meta"].get("id")
+                if eid and eid in seen:
+                    continue
                 did = uuid.uuid4().hex[:6]
                 path = self.drafts_dir / f"{did}.md"
                 path.write_text(
                     f"# draft {did} (proposes: {target})\n\n"
                     + meta_line(id=did, ts=NOW(), kind=kind,
                                 evidence=e["meta"].get("evidence") or "",
-                                status="draft")
+                                status="draft", srcid=eid)
                     + f"\n\n{e['body']}\n\n"
                     + f"source: {e['path']}\n",
                     encoding="utf-8")
