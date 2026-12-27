@@ -26,3 +26,25 @@ jobs:
       - name: Run demo smoke
         # the demo drives the real CLI end to end with internal asserts; exit != 0 turns CI red
         run: python examples/demo.py
+
+  install-smoke:
+    # proves what PyPI would publish works end to end: build the wheel with
+    # default build isolation, install it into a clean venv from the file, and
+    # drive the installed console script (no repo code on sys.path)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel (default build isolation; hatchling downloads itself)
+        run: python -m pip wheel . --no-deps -w dist
+      - name: Install wheel into a clean venv from the file
+        run: |
+          python -m venv venv-smoke
+          venv-smoke/bin/python -m pip install --no-index --find-links dist pi-memory-engine
+      - name: Smoke the installed memory console script
+        run: |
+          venv-smoke/bin/memory --root "$RUNNER_TEMP/pime-smoke" init && \
+          venv-smoke/bin/memory --root "$RUNNER_TEMP/pime-smoke" capture --kind lesson --text "install-smoke: wheel installs in a clean venv and the console script works" --evidence ".github/workflows/ci.yml" --tags "ci,install-smoke" && \
+          venv-smoke/bin/memory --root "$RUNNER_TEMP/pime-smoke" context --budget 100
